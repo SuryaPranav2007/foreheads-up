@@ -1,0 +1,20 @@
+{
+  "name": "Foreheads Up! - Charades Party Game",
+  "short_name": "Foreheads Up!",
+  "description": "Mobile forehead charades game with hardware tilt detection and 100% offline play.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0B0F19",
+  "theme_color": "#0B0F19",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["games", "entertainment"]
+}

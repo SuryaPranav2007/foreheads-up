@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Foreheads Up! - Charades Party Game</title>
+  
+  <!-- PWA & Mobile Meta Tags -->
+  <meta name="description" content="Free open-source mobile forehead charades game with hardware tilt detection and 100% offline support.">
+  <meta name="theme-color" content="#0B0F19">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Foreheads Up!">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <!-- Main Application Wrapper -->
+  <div id="app-container">
+
+    <!-- ==========================================
+         SCREEN 1: CATEGORY SELECTION
+         ========================================== -->
+    <section id="screen-categories" class="screen active">
+      <header class="app-header">
+        <div class="logo-group">
+          <h1 class="app-title">
+            <span>🎭 FOREHEADS UP!</span>
+          </h1>
+          <span class="app-subtitle">Place on forehead &amp; tilt</span>
+        </div>
+        <div class="header-controls">
+          <button id="btn-sound-toggle" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">
+            <!-- Sound On SVG -->
+            <svg id="icon-sound-on" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+            <!-- Sound Off SVG (hidden by default) -->
+            <svg id="icon-sound-off" style="display:none;" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
+          </button>
+          <button id="btn-fullscreen-toggle" class="icon-btn" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+            <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="category-container">
+        <div class="category-grid">
+          <!-- Movies -->
+          <div class="category-card" data-cat="movies">
+            <span class="category-icon">🎬</span>
+            <h2 class="category-title">Movies</h2>
+            <span class="category-count">100+ Blockbusters</span>
+          </div>
+
+          <!-- Animals -->
+          <div class="category-card" data-cat="animals">
+            <span class="category-icon">🦁</span>
+            <h2 class="category-title">Animals</h2>
+            <span class="category-count">100+ Creatures</span>
+          </div>
+
+          <!-- Objects -->
+          <div class="category-card" data-cat="objects">
+            <span class="category-icon">💡</span>
+            <h2 class="category-title">Objects</h2>
+            <span class="category-count">100+ Things</span>
+          </div>
+
+          <!-- Indian Cinema -->
+          <div class="category-card" data-cat="cinema">
+            <span class="category-icon">👑</span>
+            <h2 class="category-title">Indian Cinema</h2>
+            <span class="category-count">100+ Classics &amp; Hits</span>
+          </div>
+        </div>
+      </div>
+
+      <footer class="category-footer">
+        <div class="rules-legend">
+          <div class="legend-item">
+            <span class="legend-badge badge-up">↗ TILT UP 45°</span>
+            <span>Correct Answer</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-badge badge-down">↘ TILT DOWN 45°</span>
+            <span>Pass / Skip</span>
+          </div>
+        </div>
+
+        <div class="time-selector">
+          <span>Timer:</span>
+          <button class="time-pill" data-time="30">30s</button>
+          <button class="time-pill active" data-time="60">60s</button>
+          <button class="time-pill" data-time="90">90s</button>
+        </div>
+      </footer>
+    </section>
+
+
+    <!-- ==========================================
+         SCREEN 2: COUNTDOWN OVERLAY
+         ========================================== -->
+    <section id="screen-countdown" class="screen">
+      <div class="countdown-wrapper">
+        <div class="countdown-ring">
+          <span id="countdown-val" class="countdown-number">3</span>
+        </div>
+        <p class="countdown-prompt">PLACE PHONE ON FOREHEAD!</p>
+        <p class="countdown-subprompt">Screen faces your friends • Tilt up to Score • Tilt down to Pass</p>
+      </div>
+    </section>
+
+
+    <!-- ==========================================
+         SCREEN 3: ACTIVE GAMEPLAY
+         ========================================== -->
+    <section id="screen-gameplay" class="screen">
+      <!-- Top HUD -->
+      <div class="game-hud">
+        <div class="hud-pill">
+          <span id="hud-category-name">Movies</span>
+        </div>
+
+        <div id="game-timer" class="timer-wrapper">
+          <span id="timer-val">60</span><span style="font-size:0.5em; opacity:0.8;">s</span>
+        </div>
+
+        <div class="hud-pill">
+          <span class="hud-score-correct">✓ <strong id="hud-correct-count">0</strong></span>
+          <span style="opacity:0.3; margin:0 4px;">|</span>
+          <span class="hud-score-pass">✕ <strong id="hud-pass-count">0</strong></span>
+        </div>
+      </div>
+
+      <!-- Word Display (Massive forehead readability) -->
+      <div class="word-stage">
+        <div class="word-card">
+          <h2 id="card-current-word" class="current-word">GET READY</h2>
+          <span id="card-category-sub" class="category-hint"></span>
+        </div>
+      </div>
+
+      <!-- Fallback Touch Control Zones (for manual play & desktop testing) -->
+      <div class="touch-controls">
+        <div id="touch-pass-zone" class="touch-zone pass" title="Click or Tap to Pass">
+          <span class="touch-label">◀ TAP TO PASS</span>
+        </div>
+        <div id="touch-correct-zone" class="touch-zone correct" title="Click or Tap for Correct">
+          <span class="touch-label">TAP FOR CORRECT ▶</span>
+        </div>
+      </div>
+
+      <!-- Bottom Bar Indicator -->
+      <div class="game-bottom-bar">
+        <div class="tilt-indicator">
+          <span>TILT SENSOR:</span>
+          <span id="sensor-status-badge" class="tilt-bubble" style="background:#1e293b; color:#94a3b8;">ACTIVE</span>
+          <span id="live-angle-display" style="font-family:monospace; opacity:0.75;">0°</span>
+        </div>
+        <button id="btn-end-round" class="icon-btn" style="width:34px; height:34px;" title="End Round Early">
+          <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+    </section>
+
+
+    <!-- ==========================================
+         FULLSCREEN FEEDBACK FLASH OVERLAYS
+         ========================================== -->
+    <div id="feedback-correct" class="feedback-overlay correct">
+      <span class="feedback-icon">✓</span>
+      <span class="feedback-text">CORRECT!</span>
+    </div>
+
+    <div id="feedback-pass" class="feedback-overlay pass">
+      <span class="feedback-icon">✕</span>
+      <span class="feedback-text">PASS</span>
+    </div>
+
+
+    <!-- ==========================================
+         SCREEN 4: RESULTS & SCOREBOARD
+         ========================================== -->
+    <section id="screen-results" class="screen">
+      <header class="app-header">
+        <div class="logo-group">
+          <h1 class="app-title">🏆 ROUND OVER!</h1>
+          <span id="results-category-pill" class="app-subtitle"></span>
+        </div>
+      </header>
+
+      <div class="results-content">
+        <!-- Score Big Card -->
+        <div class="score-summary-card">
+          <div class="score-trophy">🎉</div>
+          <div id="results-total-score" class="score-big">0</div>
+          <div class="score-label">Words Guessed</div>
+
+          <div class="score-breakdown">
+            <div class="breakdown-item">
+              <span id="results-correct-stat" class="breakdown-val correct">0</span>
+              <span class="breakdown-sub">CORRECT</span>
+            </div>
+            <div class="breakdown-item">
+              <span id="results-pass-stat" class="breakdown-val pass">0</span>
+              <span class="breakdown-sub">PASSED</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- History Word List Card -->
+        <div class="word-history-card">
+          <div class="history-header">
+            <span>Round Recap</span>
+            <span id="results-best-score" style="font-size:0.85em; color:#a5b4fc; font-weight:600;"></span>
+          </div>
+          <div id="results-history-list" class="history-list">
+            <!-- Dynamically populated chips -->
+          </div>
+        </div>
+      </div>
+
+      <div class="results-actions">
+        <button id="btn-play-again" class="btn-primary">
+          <span>🔄 Play Again</span>
+        </button>
+        <button id="btn-change-category" class="btn-secondary">
+          <span>📂 Change Category</span>
+        </button>
+      </div>
+    </section>
+
+  </div>
+
+
+  <!-- ==========================================
+       OVERLAY: FORCE LANDSCAPE ORIENTATION
+       ========================================== -->
+  <aside id="rotate-device-overlay">
+    <div class="rotate-icon-box">
+      <svg viewBox="0 0 24 24"><path d="M16 1H8C6.34 1 5 2.34 5 4v16c0 1.66 1.34 3 3 3h8c1.66 0 3-1.34 3-3V4c0-1.66-1.34-3-3-3zm-2 20h-4v-1h4v1zm3.25-3H6.75V4h10.5v14z"/></svg>
+    </div>
+    <h2 class="rotate-title">Turn Phone Horizontally</h2>
+    <p class="rotate-desc">Foreheads Up! is designed for landscape forehead play. Rotate your device to start the fun!</p>
+  </aside>
+
+
+  <!-- ==========================================
+       MODAL: iOS SENSOR PERMISSION REQUEST
+       ========================================== -->
+  <aside id="sensor-modal">
+    <div class="modal-card">
+      <div class="modal-icon">📲</div>
+      <h2 class="modal-title">Enable Motion Tilt</h2>
+      <p class="modal-text">To detect when you tilt your forehead up (Correct) or down (Pass), please grant motion sensor access.</p>
+      <button id="btn-grant-sensors" class="btn-primary" style="width:100%; justify-content:center;">
+        Allow Motion Sensors
+      </button>
+    </div>
+  </aside>
+
+  <!-- Application Logic -->
+  <script src="./app.js"></script>
+
+  <!-- Service Worker Registration for Offline PWA -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js')
+          .then((reg) => console.log('[PWA] Service Worker registered in scope:', reg.scope))
+          .catch((err) => console.warn('[PWA] Service Worker registration failed:', err));
+      });
+    }
+  </script>
+</body>
+</html>
