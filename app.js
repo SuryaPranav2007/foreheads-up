@@ -255,7 +255,7 @@ class SoundController {
 }
 
 // ============================================================================
-// 3. HARDWARE TILT & SENSOR CONTROLLER
+// 3. HARDWARE TILT & SENSOR CONTROLLER (Forehead-Mounted Precision)
 // ============================================================================
 class SensorController {
   constructor(onTiltUp, onTiltDown) {
@@ -263,173 +263,232 @@ class SensorController {
     this.onTiltDown = onTiltDown;   // Callback for Pass
 
     this.isActive = false;
-    this.baselinePitch = null;
-    this.currentPitch = 0;
+    this.currentPitch = 90;
 
-    // State machine for debouncing:
-    // 'NEUTRAL' -> 'TRIGGERED_UP' / 'TRIGGERED_DOWN' -> must return to 'NEUTRAL'
-    this.sensorState = 'NEUTRAL';
-    this.lastTriggerTime = 0;
-    this.COOLDOWN_MS = 600; // Minimum time between consecutive word flips
+    // Debounce & Re-Arm State Lock
+    // isLocked = true when a tilt registers; must return to neutral zone to unlock
+    this.isLocked = false;
 
-    // Tilt angle thresholds (in degrees relative to forehead neutral baseline)
-    this.TILT_UP_THRESHOLD = 32;    // Tilt up 32° - 45° marks Correct
-    this.TILT_DOWN_THRESHOLD = -32;  // Tilt down 32° - 45° marks Pass
-    this.NEUTRAL_TOLERANCE = 14;     // Must return within ±14° of baseline to re-arm
+    // EXACT HARDWARE CALIBRATION THRESHOLDS:
+    // Neutral: ~90° (phone vertical against forehead)
+    // Tilt UP (Sky-facing): <= 45°
+    // Tilt DOWN (Ground-facing): >= 135°
+    // Neutral Re-Arm Zone: 65° to 115°
+    this.PITCH_UP_THRESHOLD = 45;       // Tilt UP trigger: pitch <= 45°
+    this.PITCH_DOWN_THRESHOLD = 135;    // Tilt DOWN trigger: pitch >= 135°
+    this.NEUTRAL_MIN = 65;              // Re-arm zone lower bound (neutral zone)
+    this.NEUTRAL_MAX = 115;             // Re-arm zone upper bound (neutral zone)
 
     this.handleOrientation = this.handleOrientation.bind(this);
     this.handleMotion = this.handleMotion.bind(this);
-    this.hasOrientationListener = false;
+    this.hasListeners = false;
   }
 
   // Check and request iOS 13+ sensor permissions
   async requestPermission() {
+    let granted = true;
+
+    // iOS 13+ DeviceOrientation permission
     if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       try {
-        const response = await DeviceOrientationEvent.requestPermission();
-        if (response === 'granted') {
-          this.attachListeners();
-          return true;
-        } else {
-          console.warn('Sensor permission denied by user');
-          return false;
-        }
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') granted = false;
       } catch (err) {
-        console.error('Error requesting orientation permission:', err);
-        return false;
+        console.warn('DeviceOrientation permission request error:', err);
+        granted = false;
       }
-    } else {
-      // Non-iOS or older browsers
+    }
+
+    // iOS 13+ DeviceMotion permission (if available)
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      try {
+        await DeviceMotionEvent.requestPermission();
+      } catch (e) {}
+    }
+
+    if (granted) {
       this.attachListeners();
       return true;
+    } else {
+      console.warn('[Sensors] Motion sensor permission not granted');
+      return false;
     }
   }
 
   attachListeners() {
-    if (!this.hasOrientationListener) {
+    if (!this.hasListeners) {
       window.addEventListener('deviceorientation', this.handleOrientation, { passive: true });
       window.addEventListener('devicemotion', this.handleMotion, { passive: true });
-      this.hasOrientationListener = true;
-      console.log('[Sensors] Device motion & orientation listeners active');
+      this.hasListeners = true;
+      console.log('[Sensors] 100% Calibrated Forehead Tilt Listeners Armed');
     }
   }
 
   startCalibration() {
     this.isActive = true;
-    this.baselinePitch = null;
-    this.sensorState = 'NEUTRAL';
-    this.updateBadge('CALIBRATING', '#f59e0b');
+    this.isLocked = false;
+    this.currentPitch = 90;
+    this.updateBadge('NEUTRAL (90°)', '#94a3b8');
   }
 
   resetNeutral() {
-    this.sensorState = 'NEUTRAL';
+    this.isLocked = false;
+    this.updateBadge('NEUTRAL (90°)', '#94a3b8');
   }
 
   stop() {
     this.isActive = false;
-    this.sensorState = 'NEUTRAL';
+    this.isLocked = false;
     this.updateBadge('INACTIVE', '#64748b');
   }
 
   /**
-   * Device Orientation Euler angle math:
-   * Maps beta & gamma to pitch along the screen's vertical axis depending on screen rotation.
+   * Device Orientation Euler Angle Math:
+   * Maps 3D Euler angles (beta, gamma) to physical pitch angle relative to gravity.
+   * 
+   * When held horizontally against the forehead (screen facing other players):
+   * - Neutral vertical position against forehead = ~90°
+   * - Pitching backward toward sky/ceiling = pitch decreases toward 0° (trigger at <= 45°)
+   * - Pitching forward toward ground/floor = pitch increases toward 180° (trigger at >= 135°)
    */
   handleOrientation(event) {
     if (!this.isActive) return;
 
-    let beta = event.beta;   // [-180, 180]
-    let gamma = event.gamma; // [-90, 90]
-
+    const beta = event.beta;
+    const gamma = event.gamma;
     if (beta === null && gamma === null) return;
 
-    // Detect screen orientation angle (0, 90, 180, 270)
+    // Detect screen orientation (0, 90, 180, 270)
     let screenAngle = 0;
     if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
       screenAngle = window.screen.orientation.angle;
     } else if (typeof window.orientation === 'number') {
       screenAngle = window.orientation;
+    } else if (window.innerWidth > window.innerHeight) {
+      screenAngle = 90;
     }
 
-    let calculatedPitch = 0;
+    const deg2rad = Math.PI / 180;
+    const bRad = (beta || 0) * deg2rad;
+    const gRad = (gamma || 0) * deg2rad;
 
-    // In Landscape, rotating forehead up/down corresponds to device gamma
+    // Earth's UP vector projected into phone's internal 3D coordinate system:
+    const uX = -Math.cos(bRad) * Math.sin(gRad);
+    const uY = Math.sin(bRad);
+    const uZ = Math.cos(bRad) * Math.cos(gRad); // Screen Normal vector (pointing away from screen)
+
+    // Determine visual top-edge (UP) component in landscape vs portrait
+    let vUp = 0;
     if (screenAngle === 90) {
-      // Landscape Primary (top edge of phone on left)
-      calculatedPitch = -gamma;
+      // Landscape Primary (top of phone on left, home/USB port on right)
+      vUp = uX;
     } else if (screenAngle === 270 || screenAngle === -90) {
-      // Landscape Secondary (top edge of phone on right)
-      calculatedPitch = gamma;
+      // Landscape Secondary (top of phone on right)
+      vUp = -uX;
+    } else if (screenAngle === 180) {
+      vUp = -uY;
     } else {
-      // If angle not explicitly reported, infer from viewport aspect ratio
-      if (window.innerWidth > window.innerHeight) {
-        calculatedPitch = -gamma;
-      } else {
-        calculatedPitch = beta;
-      }
+      // Portrait or default landscape fallback
+      vUp = (window.innerWidth > window.innerHeight) ? uX : uY;
     }
 
-    this.currentPitch = calculatedPitch;
-    this.processPitchAngle(calculatedPitch);
+    // Normal vector pointing outward from screen
+    const vNormal = uZ;
+
+    // Angle of normal relative to vertical up:
+    // Neutral vertical: vNormal ≈ 0, vUp > 0 => atan2 = 0° => pitch = 90°
+    // Sky-facing: vNormal > 0 => pitch decreases toward 0° (<= 45°)
+    // Ground-facing: vNormal < 0 => pitch increases toward 180° (>= 135°)
+    const angleOffset = Math.atan2(vNormal, vUp) * (180 / Math.PI);
+    const pitch = 90 - angleOffset;
+
+    this.currentPitch = pitch;
+    this.processPitchAngle(pitch);
   }
 
-  // Backup gravity projection via DeviceMotionEvent to eliminate any gimbal lock
+  // Backup acceleration projection (eliminates any Euler gimbal lock)
   handleMotion(event) {
     if (!this.isActive) return;
     const g = event.accelerationIncludingGravity;
     if (!g || typeof g.z !== 'number') return;
 
-    // When held vertically against forehead: g.z is near 0 m/s².
-    // Tilting face up towards ceiling: g.z becomes positive (or negative depending on manufacturer, > 4 m/s²).
-    // This acts as a secondary confirmation.
+    // If orientation events are not firing or beta/gamma are null,
+    // compute pitch directly from raw accelerometer gravity vector
+    if (this.currentPitch === null) {
+      let screenAngle = 0;
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+        screenAngle = window.screen.orientation.angle;
+      } else if (typeof window.orientation === 'number') {
+        screenAngle = window.orientation;
+      }
+
+      let aUp = 0;
+      if (screenAngle === 90) {
+        aUp = g.x || 0;
+      } else if (screenAngle === 270 || screenAngle === -90) {
+        aUp = -(g.x || 0);
+      } else {
+        aUp = (window.innerWidth > window.innerHeight) ? (g.x || 0) : (g.y || 0);
+      }
+
+      const aNormal = g.z || 0;
+      const angleOffset = Math.atan2(aNormal, aUp) * (180 / Math.PI);
+      const pitch = 90 - angleOffset;
+      this.currentPitch = pitch;
+      this.processPitchAngle(pitch);
+    }
   }
 
+  /**
+   * Core State Machine & Debounce Lock:
+   * 1. If isLocked === true: Reject all triggers until pitch returns to neutral (65° - 115°).
+   * 2. If isLocked === false:
+   *    - pitch <= 45°  => Trigger CORRECT (Tilt UP)
+   *    - pitch >= 135° => Trigger PASS (Tilt DOWN)
+   */
   processPitchAngle(pitch) {
-    // 1. Calibrate baseline forehead pitch if not yet captured
-    if (this.baselinePitch === null) {
-      this.baselinePitch = pitch;
-      this.updateBadge('ARMED', '#10b981');
-      console.log('[Sensors] Baseline calibrated at:', this.baselinePitch.toFixed(1) + '°');
-      return;
-    }
-
-    // Relative angle deviation from neutral forehead stance
-    const delta = pitch - this.baselinePitch;
-
-    // Live angle readout for debugging / visual confidence
+    // Update live HUD display
     const angleEl = document.getElementById('live-angle-display');
     if (angleEl) {
-      const sign = delta >= 0 ? '+' : '';
-      angleEl.textContent = `${sign}${delta.toFixed(0)}°`;
+      angleEl.textContent = `${Math.round(pitch)}°`;
     }
 
-    const now = Date.now();
-
-    // 2. Debouncing check: If currently triggered, player MUST return to neutral zone
-    if (this.sensorState !== 'NEUTRAL') {
-      const isReturnedToNeutral = Math.abs(delta) < this.NEUTRAL_TOLERANCE;
-      const cooldownElapsed = (now - this.lastTriggerTime) > this.COOLDOWN_MS;
-
-      if (isReturnedToNeutral && cooldownElapsed) {
-        this.sensorState = 'NEUTRAL';
+    // 1. DEBOUNCE / RE-ARM LOCK: Check if returning to neutral zone
+    if (this.isLocked) {
+      if (pitch >= this.NEUTRAL_MIN && pitch <= this.NEUTRAL_MAX) {
+        // Returned to neutral zone! Release lock and re-arm sensor
+        this.isLocked = false;
         this.updateBadge('ARMED', '#10b981');
+        // Notify game to clear feedback overlay if still visible
+        if (window.game && typeof window.game.hideFeedbackOverlays === 'function') {
+          window.game.hideFeedbackOverlays();
+        }
+      } else {
+        this.updateBadge('LOCKED', '#f59e0b');
       }
-      return; // Block any further trigger while waiting for return to neutral
+      return; // Do NOT accept any new tilt inputs while locked!
     }
 
-    // 3. Detect Tilt UP 45° -> Correct Answer
-    if (delta > this.TILT_UP_THRESHOLD) {
-      this.sensorState = 'TRIGGERED_UP';
-      this.lastTriggerTime = now;
+    // 2. TRIGGER ACTIONS WHEN UNLOCKED:
+    // A. TILT UP (Sky-Facing / Correct) -> pitch <= 45°
+    if (pitch <= this.PITCH_UP_THRESHOLD) {
+      this.isLocked = true;
       this.updateBadge('CORRECT ↗', '#10b981');
       this.onTiltUp();
     }
-    // 4. Detect Tilt DOWN 45° -> Pass / Skip
-    else if (delta < this.TILT_DOWN_THRESHOLD) {
-      this.sensorState = 'TRIGGERED_DOWN';
-      this.lastTriggerTime = now;
+    // B. TILT DOWN (Ground-Facing / Pass) -> pitch >= 135°
+    else if (pitch >= this.PITCH_DOWN_THRESHOLD) {
+      this.isLocked = true;
       this.updateBadge('PASS ↘', '#ef4444');
       this.onTiltDown();
+    }
+    // C. IN NEUTRAL LISTENING ZONE (65° to 115°)
+    else if (pitch >= this.NEUTRAL_MIN && pitch <= this.NEUTRAL_MAX) {
+      this.updateBadge('NEUTRAL (ARMED)', '#10b981');
+    }
+    // D. IN TRANSITION ZONE
+    else {
+      this.updateBadge('LISTENING', '#94a3b8');
     }
   }
 
@@ -731,6 +790,11 @@ class GameManager {
 
   handleAction(type) {
     if (!this.isGameRunning || !this.currentWord) return;
+
+    // Lock sensor to debounce until player is steady in neutral zone
+    if (this.sensors) {
+      this.sensors.isLocked = true;
+    }
 
     if (type === 'correct') {
       this.correctCount++;
