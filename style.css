@@ -194,8 +194,8 @@ body::before {
 
 .category-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: clamp(10px, 2vw, 20px);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: clamp(8px, 1.8vw, 18px);
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
@@ -206,7 +206,7 @@ body::before {
   background: var(--bg-card);
   border: 1px solid var(--border-glass);
   border-radius: var(--radius-lg);
-  padding: clamp(12px, 3vh, 24px) clamp(10px, 1.8vw, 18px);
+  padding: clamp(10px, 2.8vh, 22px) clamp(8px, 1.6vw, 16px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -232,6 +232,7 @@ body::before {
 .category-card[data-cat="animals"]::before { background: var(--gradient-animals); }
 .category-card[data-cat="objects"]::before { background: var(--gradient-objects); }
 .category-card[data-cat="cinema"]::before { background: var(--gradient-cinema); }
+.category-card[data-cat="actors"]::before { background: var(--gradient-mix); }
 .category-card[data-cat="mix"]::before { background: var(--gradient-mix); }
 
 .category-card:hover {

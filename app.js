@@ -67,8 +67,59 @@ const WORD_BANKS = {
     "Ponniyin Selvan", "Master", "Leo", "Kaithi", "Jailer",
     "Asuran", "Lucifer", "Drishyam 2", "Kantara", "Sita Ramam",
     "Bhool Bhulaiyaa", "Jab We Met", "Kal Ho Naa Ho", "Rockstar", "Vicky Donor"
+  ],
+  actors: [
+    "Leonardo DiCaprio", "Tom Cruise", "Morgan Freeman", "Shah Rukh Khan", "Meryl Streep", 
+    "Robert Downey Jr.", "Brad Pitt", "Johnny Depp", "Denzel Washington", "Scarlett Johansson", 
+    "Amitabh Bachchan", "Christian Bale", "Keanu Reeves", "Tom Hanks", "Will Smith", 
+    "Emma Stone", "Ryan Gosling", "Cillian Murphy", "Heath Ledger", "Al Pacino", 
+    "Robert De Niro", "Rajinikanth", "Kamal Haasan", "Hrithik Roshan", "Aamir Khan", 
+    "Salman Khan", "Deepika Padukone", "Priyanka Chopra", "Ranbir Kapoor", "Ranveer Singh", 
+    "Samuel L. Jackson", "Matt Damon", "Hugh Jackman", "Chris Hemsworth", "Chris Evans", 
+    "Benedict Cumberbatch", "Anne Hathaway", "Natalie Portman", "Zendaya", "Jennifer Lawrence", 
+    "Margot Robbie", "Dwayne Johnson", "Jackie Chan", "Jim Carrey", "Robin Williams", 
+    "Harrison Ford", "Anthony Hopkins", "Ian McKellen", "Daniel Day-Lewis", "Joaquin Phoenix",
+    "Viola Davis", "Cate Blanchett", "Florence Pugh", "Timothée Chalamet", "Pedro Pascal"
   ]
 };
+
+// ============================================================================
+// 1.1 REUSABLE UNBIASED FISHER-YATES (KNUTH) SHUFFLE HELPER
+// ============================================================================
+/**
+ * Unbiased Fisher-Yates (Knuth) Array Shuffle Algorithm
+ * 
+ * 1. Creates a shallow clone of the input array so the original master database
+ *    is never mutated or depleted.
+ * 2. Iterates backward from index (length - 1) down to 1.
+ * 3. In each step, picks an unbiased random integer j in [0, i] and swaps elements.
+ * 
+ * Time Complexity: O(n) linear time
+ * Space Complexity: O(n) for the pristine cloned array
+ * 
+ * @template T
+ * @param {T[]} array - The master theme word array.
+ * @returns {T[]} A fresh, randomized copy with unbiased permutation.
+ */
+function shuffleArray(array) {
+  if (!Array.isArray(array)) {
+    console.warn('[Shuffle] Expected an array, received:', array);
+    return [];
+  }
+
+  // Deep/shallow copy to guarantee zero mutation of master database
+  const shuffled = [...array];
+
+  // Fisher-Yates backward iteration
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    // Generate uniform random index: 0 <= j <= i
+    const j = Math.floor(Math.random() * (i + 1));
+    // Swap elements at i and j
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  return shuffled;
+}
 
 // ============================================================================
 // 2. SYNTHESIZED WEB AUDIO CONTROLLER (Zero external audio asset dependencies)
@@ -583,7 +634,7 @@ class GameManager {
       const granted = await this.sensors.requestPermission();
       document.getElementById('sensor-modal').classList.remove('active');
       if (granted) {
-        this.startCountdown();
+        this.startGame(this.selectedCategory);
       }
     });
 
@@ -604,9 +655,9 @@ class GameManager {
       if (this.isGameRunning) this.endRound();
     });
 
-    // Results Actions
+    // Results Actions: Play Again creates a brand new shuffled permutation
     document.getElementById('btn-play-again')?.addEventListener('click', () => {
-      this.startCountdown();
+      this.startGame(this.selectedCategory);
     });
 
     document.getElementById('btn-change-category')?.addEventListener('click', () => {
@@ -645,8 +696,38 @@ class GameManager {
       modal.classList.add('active');
     } else {
       await this.sensors.requestPermission();
-      this.startCountdown();
+      this.startGame(categoryKey);
     }
+  }
+
+  /**
+   * Initializes a brand-new round for the specified theme:
+   * 1. Fetches the pristine master word array from WORD_BANKS without mutation.
+   * 2. Shuffles the cloned array via Fisher-Yates (Knuth) algorithm.
+   * 3. Resets round stats and starts the 3-second countdown.
+   * 
+   * @param {string} [categoryName] - Name/key of the theme to start.
+   */
+  startGame(categoryName) {
+    if (categoryName && WORD_BANKS[categoryName]) {
+      this.selectedCategory = categoryName;
+    }
+
+    // 1. Fetch pristine master word array for the selected theme
+    const masterList = WORD_BANKS[this.selectedCategory] || WORD_BANKS.movies;
+
+    // 2. Deep copy & Fisher-Yates shuffle without mutating master database
+    this.wordDeck = shuffleArray(masterList);
+    this.currentDeckIndex = 0;
+
+    // 3. Reset round tracking state
+    this.roundHistory = [];
+    this.correctCount = 0;
+    this.passCount = 0;
+    this.timeLeft = this.roundDuration;
+
+    // 4. Launch 3-second countdown
+    this.startCountdown();
   }
 
   // Request fullscreen and attempt orientation lock
@@ -669,16 +750,6 @@ class GameManager {
     } else {
       document.exitFullscreen?.().catch(() => {});
     }
-  }
-
-  // Shuffle array using Fisher-Yates algorithm
-  shuffleDeck(array) {
-    const arr = [...array];
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
   }
 
   // ==========================================================================
@@ -716,14 +787,13 @@ class GameManager {
 
   beginRound() {
     this.isGameRunning = true;
-    this.roundHistory = [];
-    this.correctCount = 0;
-    this.passCount = 0;
-    this.timeLeft = this.roundDuration;
 
-    // Prepare Word Deck
-    const sourceWords = WORD_BANKS[this.selectedCategory] || WORD_BANKS.movies;
-    this.wordDeck = this.shuffleDeck(sourceWords);
+    // Guarantee active deck is armed with a randomized permutation
+    if (!this.wordDeck || this.currentDeckIndex >= this.wordDeck.length) {
+      const masterList = WORD_BANKS[this.selectedCategory] || WORD_BANKS.movies;
+      this.wordDeck = shuffleArray(masterList);
+      this.currentDeckIndex = 0;
+    }
 
     // Update HUD
     const hudCat = document.getElementById('hud-category-name');
@@ -765,13 +835,15 @@ class GameManager {
   }
 
   loadNextWord() {
-    if (this.wordDeck.length === 0) {
-      // Reshuffle if player burns through all words in one round
-      const sourceWords = WORD_BANKS[this.selectedCategory] || WORD_BANKS.movies;
-      this.wordDeck = this.shuffleDeck(sourceWords);
+    // Zero-repeat guarantee: Sequential index traversal of the shuffled deck.
+    // If all words in current deck have been displayed, draw a fresh permutation.
+    if (!this.wordDeck || this.currentDeckIndex >= this.wordDeck.length) {
+      const masterList = WORD_BANKS[this.selectedCategory] || WORD_BANKS.movies;
+      this.wordDeck = shuffleArray(masterList);
+      this.currentDeckIndex = 0;
     }
 
-    this.currentWord = this.wordDeck.pop();
+    this.currentWord = this.wordDeck[this.currentDeckIndex++];
     const wordEl = document.getElementById('card-current-word');
     const subEl = document.getElementById('card-category-sub');
 
@@ -911,7 +983,8 @@ class GameManager {
       movies: '🎬 Movies',
       animals: '🦁 Animals',
       objects: '💡 Objects',
-      cinema: '👑 Indian Cinema'
+      cinema: '👑 Indian Cinema',
+      actors: '⭐ Actors'
     };
     return map[key] || 'Charades';
   }

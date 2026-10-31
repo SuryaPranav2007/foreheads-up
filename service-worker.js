@@ -3,7 +3,7 @@
  * Cache-first strategy for instant loading and 100% offline playability.
  */
 
-const CACHE_NAME = 'foreheads-up-v1.1.0';
+const CACHE_NAME = 'foreheads-up-v1.2.0';
 
 const ASSETS_TO_CACHE = [
   './',
