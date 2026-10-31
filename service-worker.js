@@ -3,7 +3,7 @@
  * Cache-first strategy for instant loading and 100% offline playability.
  */
 
-const CACHE_NAME = 'foreheads-up-v1.2.0';
+const CACHE_NAME = 'foreheads-up-v1.3.0';
 
 const ASSETS_TO_CACHE = [
   './',
@@ -11,7 +11,9 @@ const ASSETS_TO_CACHE = [
   './style.css',
   './app.js',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 // Install: Cache all core application assets
