@@ -579,12 +579,17 @@ class GameManager {
     this.isGameRunning = false;
     this.feedbackTimeout = null;
 
-    // Screen Wake Lock — keeps screen on during gameplay
+    // ---- Screen Wake Lock: dual-layer approach ----
+    // Layer 1: Modern Screen Wake Lock API (Chrome 84+, most Android browsers)
     this.wakeLock = null;
-    // Re-acquire wake lock if user switches apps and comes back mid-game
+    // Layer 2: Tiny silent looping video — the classic NoSleep trick that
+    //          works on older WebViews and TWAs that ignore the API.
+    this._noSleepVideo = this._createNoSleepVideo();
+
+    // Re-acquire both layers if user switches apps and comes back mid-game
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && this.isGameRunning) {
-        this.acquireWakeLock();
+        this._acquireWakeLock();
       }
     });
 
@@ -765,41 +770,79 @@ class GameManager {
   // GAMEPLAY LOOP
   // ==========================================================================
   // -------------------------------------------------------------------------
-  // SCREEN WAKE LOCK HELPERS
+  // SCREEN WAKE LOCK: Dual-layer (API + silent video fallback)
   // -------------------------------------------------------------------------
-  async acquireWakeLock() {
-    // Release any existing lock before requesting a fresh one
-    await this.releaseWakeLock();
-    if (!('wakeLock' in navigator)) return; // API not supported — silent fail
-    try {
-      this.wakeLock = await navigator.wakeLock.request('screen');
-      console.log('[WakeLock] Screen wake lock acquired — screen will not sleep during gameplay.');
-      // Automatically clear our reference if the OS releases it
-      this.wakeLock.addEventListener('release', () => {
-        console.log('[WakeLock] Wake lock released by the system.');
-        this.wakeLock = null;
-      });
-    } catch (err) {
-      // Non-fatal — device may not support it or permission denied
-      console.warn('[WakeLock] Could not acquire wake lock:', err.message);
+
+  /**
+   * Creates a tiny 1-second silent MP4 video that loops forever.
+   * Playing this in the background is the "NoSleep.js" trick —
+   * it prevents Android (and older iOS) from dimming/sleeping the screen.
+   * The video is hidden off-screen and has no user-visible effect.
+   */
+  _createNoSleepVideo() {
+    const video = document.createElement('video');
+    video.setAttribute('loop', '');
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('preload', 'auto');
+    // Tiny base-64 encoded 1s silent 1x1 MP4 (same data used by NoSleep.js)
+    video.src = 'data:video/mp4;base64,AAAAIGZ0eXBtcDQyAAAAAG1wNDJtcDQxaXNvbWlzbzIAAAAA\
+AAADcW1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAAAAAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAA\
+AAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAABhpb2RzAAAAABCAgIAQAE////8A\
+AP/wAAACcW1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAAAAAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAA\
+AAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAYaW9kcwAAAABAgICAEABE////\
+AAD/8AAABkttZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAABUAAAAAAABVxAAAAAAALWhkbHIAAAAAAAAAAHZp\
+ZGUAAAAAAAAAAAAAAAAASGFuZGxlcgAAAAMpbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAc\
+ZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAA61N0YmwAAACXc3RzZAAAAAAAAAABAAAAh2F2YzEAAAAAAAAAAQAA\
+AAAAAAAAAAAAAAAAAAAAAgACAEgAAABIAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAY\
+//8AAAAxYXZjQwFkABX/4QAYZ2QAFazZQoAI/gC5IAAAAwAEAAADAPMoyAEABWjuPIAAAAAYc3R0cwAAAAAA\
+AAABAAAAAgAAAAQAAAAUc3RzcwAAAAAAAAABAAAAASAAAACIc3RzYwAAAAAAAAABAAAAAgAAAAIAAAABAAAAFHN0\
+c3oAAAAAAAAAAAAAAAgAAAADAAAAFHN0Y28AAAAAAAAAAQAAADAAAABidWR0YQAAAFptZXRhAAAAAAAAACFo\
+dGxzAAAAAAAAAAAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAA';
+    video.style.cssText = 'position:fixed;top:-1px;left:-1px;width:1px;height:1px;opacity:0.01;pointer-events:none;';
+    document.body.appendChild(video);
+    return video;
+  }
+
+  async _acquireWakeLock() {
+    // --- Layer 1: Screen Wake Lock API ---
+    if ('wakeLock' in navigator) {
+      try {
+        if (this.wakeLock) {
+          await this.wakeLock.release().catch(() => {});
+          this.wakeLock = null;
+        }
+        this.wakeLock = await navigator.wakeLock.request('screen');
+        this.wakeLock.addEventListener('release', () => { this.wakeLock = null; });
+        console.log('[WakeLock] Screen Wake Lock API: active');
+      } catch (err) {
+        console.warn('[WakeLock] API failed, relying on video fallback:', err.message);
+      }
+    }
+    // --- Layer 2: Silent video loop (works everywhere) ---
+    if (this._noSleepVideo) {
+      this._noSleepVideo.play().catch(() => {});
+      console.log('[WakeLock] Silent video fallback: playing');
     }
   }
 
-  async releaseWakeLock() {
+  async _releaseWakeLock() {
+    // Release API lock
     if (this.wakeLock) {
-      try {
-        await this.wakeLock.release();
-        console.log('[WakeLock] Screen wake lock released — normal sleep restored.');
-      } catch (err) {
-        console.warn('[WakeLock] Error releasing wake lock:', err.message);
-      }
+      await this.wakeLock.release().catch(() => {});
       this.wakeLock = null;
+      console.log('[WakeLock] Screen Wake Lock API: released');
+    }
+    // Pause the silent video
+    if (this._noSleepVideo) {
+      this._noSleepVideo.pause();
+      console.log('[WakeLock] Silent video fallback: paused');
     }
   }
 
   startCountdown() {
     this.requestDeviceImmersive();
-    this.acquireWakeLock(); // Prevent screen sleep for the entire game session
+    this._acquireWakeLock(); // Prevent screen sleep for the entire game session
     this.showScreen('countdown');
 
     const countdownEl = document.getElementById('countdown-val');
@@ -970,7 +1013,7 @@ class GameManager {
     this.sensors.stop();
     this.hideFeedbackOverlays();
     this.sound.playGameOver();
-    this.releaseWakeLock(); // Game over — allow screen to sleep normally again
+    this._releaseWakeLock(); // Game over — allow screen to sleep normally again
 
     // High Score Persistence
     const storageKey = `charades_highscore_${this.selectedCategory}`;

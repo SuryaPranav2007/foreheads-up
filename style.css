@@ -59,6 +59,8 @@ html, body {
   font-family: var(--font-family);
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   touch-action: manipulation;
+  /* Fill the entire screen including notches/rounded corners */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 /* Background Atmosphere */
@@ -78,9 +80,8 @@ body::before {
 
 #app-container {
   position: relative;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
   z-index: 1;
   display: flex;
   flex-direction: column;
@@ -94,7 +95,8 @@ body::before {
   inset: 0;
   display: none;
   flex-direction: column;
-  padding: clamp(12px, 3vh, 24px) clamp(16px, 4vw, 36px);
+  /* Responsive padding — tighter on small phones, generous on tablets */
+  padding: clamp(8px, 2.5vh, 20px) clamp(10px, 3vw, 28px);
   overflow: hidden;
   opacity: 0;
   transform: scale(0.97);
@@ -192,13 +194,30 @@ body::before {
   min-height: 0;
 }
 
+/* --- Category Grid: 3-col portrait → 5-col landscape / tablet --- */
 .category-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: clamp(8px, 1.8vw, 18px);
+  /* Portrait phones: 3 cards per row. The 4th & 5th auto-wrap neatly below */
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(8px, 2vw, 16px);
   width: 100%;
-  max-width: 1200px;
+  max-width: 900px;
   margin: 0 auto;
+}
+
+/* Landscape phones & tablets: all 5 in one row */
+@media (min-aspect-ratio: 4/3) {
+  .category-grid {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+/* iPads and large tablets: cap card width, use more breathing room */
+@media (min-width: 768px) and (max-aspect-ratio: 4/3) {
+  .category-grid {
+    grid-template-columns: repeat(3, 1fr);
+    max-width: 700px;
+  }
 }
 
 .category-card {
@@ -206,7 +225,8 @@ body::before {
   background: var(--bg-card);
   border: 1px solid var(--border-glass);
   border-radius: var(--radius-lg);
-  padding: clamp(10px, 2.8vh, 22px) clamp(8px, 1.6vw, 16px);
+  /* Uniform padding — no collapsing on small screens */
+  padding: clamp(12px, 3vh, 24px) clamp(8px, 1.5vw, 16px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -217,6 +237,8 @@ body::before {
   transition: all var(--transition-spring);
   overflow: hidden;
   box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  /* Equal height rows */
+  min-height: clamp(90px, 18vh, 160px);
 }
 
 .category-card::before {
@@ -228,50 +250,44 @@ body::before {
   z-index: 0;
 }
 
-.category-card[data-cat="movies"]::before { background: var(--gradient-movies); }
+.category-card[data-cat="movies"]::before  { background: var(--gradient-movies); }
 .category-card[data-cat="animals"]::before { background: var(--gradient-animals); }
 .category-card[data-cat="objects"]::before { background: var(--gradient-objects); }
-.category-card[data-cat="cinema"]::before { background: var(--gradient-cinema); }
-.category-card[data-cat="actors"]::before { background: var(--gradient-mix); }
-.category-card[data-cat="mix"]::before { background: var(--gradient-mix); }
+.category-card[data-cat="cinema"]::before  { background: var(--gradient-cinema); }
+.category-card[data-cat="actors"]::before  { background: var(--gradient-mix); }
+.category-card[data-cat="mix"]::before     { background: var(--gradient-mix); }
 
 .category-card:hover {
   transform: translateY(-4px) scale(1.02);
   border-color: rgba(255,255,255,0.4);
   box-shadow: 0 16px 36px rgba(0,0,0,0.6);
 }
-
-.category-card:hover::before {
-  opacity: 0.25;
-}
-
-.category-card:active {
-  transform: scale(0.96);
-}
+.category-card:hover::before { opacity: 0.25; }
+.category-card:active        { transform: scale(0.96); }
 
 .category-icon {
-  font-size: clamp(2rem, 5.5vh, 3.4rem);
-  margin-bottom: clamp(6px, 1.5vh, 12px);
+  font-size: clamp(1.6rem, 4.5vh, 3rem);
+  margin-bottom: clamp(4px, 1.2vh, 10px);
   position: relative;
   z-index: 1;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5));
 }
 
 .category-title {
-  font-size: clamp(1rem, 2.2vw, 1.45rem);
+  font-size: clamp(0.85rem, 1.8vw, 1.3rem);
   font-weight: 800;
   color: var(--text-main);
   position: relative;
   z-index: 1;
-  letter-spacing: -0.3px;
+  letter-spacing: -0.2px;
   line-height: 1.2;
 }
 
 .category-count {
-  font-size: clamp(0.7rem, 1.3vw, 0.85rem);
+  font-size: clamp(0.65rem, 1.1vw, 0.8rem);
   color: var(--text-muted);
   font-weight: 500;
-  margin-top: 4px;
+  margin-top: 3px;
   position: relative;
   z-index: 1;
 }
@@ -279,10 +295,12 @@ body::before {
 /* Category Footer / Rules Legend */
 .category-footer {
   display: flex;
+  flex-wrap: wrap;           /* wraps on very small screens */
   justify-content: space-between;
   align-items: center;
-  margin-top: clamp(10px, 2.5vh, 20px);
-  padding: 8px 16px;
+  gap: 8px;
+  margin-top: clamp(8px, 2vh, 16px);
+  padding: clamp(6px, 1.2vh, 10px) clamp(10px, 2vw, 16px);
   background: rgba(255, 255, 255, 0.03);
   border-radius: var(--radius-full);
   border: 1px solid rgba(255, 255, 255, 0.06);
@@ -292,25 +310,27 @@ body::before {
 .rules-legend {
   display: flex;
   align-items: center;
-  gap: clamp(12px, 3vw, 24px);
-  font-size: clamp(0.75rem, 1.4vw, 0.95rem);
+  flex-wrap: wrap;
+  gap: clamp(8px, 2vw, 20px);
+  font-size: clamp(0.7rem, 1.3vw, 0.9rem);
   font-weight: 600;
 }
 
 .legend-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .legend-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: var(--radius-full);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .badge-up {
@@ -328,13 +348,13 @@ body::before {
 .time-selector {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: clamp(0.75rem, 1.3vw, 0.9rem);
+  gap: 5px;
+  font-size: clamp(0.7rem, 1.2vw, 0.85rem);
   color: var(--text-muted);
 }
 
 .time-pill {
-  padding: 4px 10px;
+  padding: 3px 9px;
   background: var(--bg-card);
   border: 1px solid var(--border-glass);
   border-radius: var(--radius-sm);
@@ -342,6 +362,7 @@ body::before {
   font-weight: 700;
   cursor: pointer;
   transition: all var(--transition-fast);
+  font-size: clamp(0.7rem, 1.1vw, 0.85rem);
 }
 
 .time-pill.active {
