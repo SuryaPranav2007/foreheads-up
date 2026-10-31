@@ -579,6 +579,15 @@ class GameManager {
     this.isGameRunning = false;
     this.feedbackTimeout = null;
 
+    // Screen Wake Lock — keeps screen on during gameplay
+    this.wakeLock = null;
+    // Re-acquire wake lock if user switches apps and comes back mid-game
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.isGameRunning) {
+        this.acquireWakeLock();
+      }
+    });
+
     // DOM Elements Cache
     this.screens = {
       categories: document.getElementById('screen-categories'),
@@ -755,8 +764,42 @@ class GameManager {
   // ==========================================================================
   // GAMEPLAY LOOP
   // ==========================================================================
+  // -------------------------------------------------------------------------
+  // SCREEN WAKE LOCK HELPERS
+  // -------------------------------------------------------------------------
+  async acquireWakeLock() {
+    // Release any existing lock before requesting a fresh one
+    await this.releaseWakeLock();
+    if (!('wakeLock' in navigator)) return; // API not supported — silent fail
+    try {
+      this.wakeLock = await navigator.wakeLock.request('screen');
+      console.log('[WakeLock] Screen wake lock acquired — screen will not sleep during gameplay.');
+      // Automatically clear our reference if the OS releases it
+      this.wakeLock.addEventListener('release', () => {
+        console.log('[WakeLock] Wake lock released by the system.');
+        this.wakeLock = null;
+      });
+    } catch (err) {
+      // Non-fatal — device may not support it or permission denied
+      console.warn('[WakeLock] Could not acquire wake lock:', err.message);
+    }
+  }
+
+  async releaseWakeLock() {
+    if (this.wakeLock) {
+      try {
+        await this.wakeLock.release();
+        console.log('[WakeLock] Screen wake lock released — normal sleep restored.');
+      } catch (err) {
+        console.warn('[WakeLock] Error releasing wake lock:', err.message);
+      }
+      this.wakeLock = null;
+    }
+  }
+
   startCountdown() {
     this.requestDeviceImmersive();
+    this.acquireWakeLock(); // Prevent screen sleep for the entire game session
     this.showScreen('countdown');
 
     const countdownEl = document.getElementById('countdown-val');
@@ -927,6 +970,7 @@ class GameManager {
     this.sensors.stop();
     this.hideFeedbackOverlays();
     this.sound.playGameOver();
+    this.releaseWakeLock(); // Game over — allow screen to sleep normally again
 
     // High Score Persistence
     const storageKey = `charades_highscore_${this.selectedCategory}`;
